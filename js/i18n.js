@@ -92,6 +92,7 @@
         'Очередь остановлена': 'Queue stopped',
         'открываем тест': 'opening quiz',
         'запускаем попытку': 'starting attempt',
+        'нажмите «Пройти тест» и подтвердите начало в Moodle': 'click Attempt quiz and confirm in Moodle',
         'решаем вопросы': 'answering questions',
         'ожидаем результат': 'waiting for result',
         'ожидаем': 'waiting',
@@ -202,6 +203,7 @@
         // Queue errors and notifications
         'Ответ для текущей страницы не найден. Очередь остановлена.': 'No answer found for the current page. Queue stopped.',
         'Тест требует подтверждения или ввода перед запуском.': 'The quiz needs confirmation or input before starting.',
+        'Тест требует защищённого окна Moodle.': 'This quiz requires a secure Moodle window.',
         'Не найдена стандартная форма запуска попытки Moodle.': 'Standard Moodle start-attempt form not found.',
         'В тесте остались вопросы без ответа. Очередь остановлена.': 'Some questions are unanswered. Queue stopped.',
         'Не удалось найти форму отправки Moodle.': 'Moodle submit form not found.',

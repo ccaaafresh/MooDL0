@@ -27,7 +27,7 @@
             const queue = await window.ParamExtMoodleQueue.request({ type: 'MOODLE_QUEUE_CONTEXT' });
             const attemptId = new URL(location.href).searchParams.get('attempt');
             if (queue?.active && /\/mod\/quiz\/attempt\.php$/.test(location.pathname)
-                && (queue.stage === 'starting' || (queue.stage === 'attempt' && queue.attemptId === attemptId))) {
+                && (['starting', 'confirm'].includes(queue.stage) || (queue.stage === 'attempt' && queue.attemptId === attemptId))) {
                 const registered = await window.ParamExtMoodleQueue.request({ type: 'MOODLE_QUEUE_ATTEMPT', attemptId });
                 if (registered?.ok) {
                     queueActive = true;

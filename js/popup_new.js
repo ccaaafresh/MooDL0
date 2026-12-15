@@ -693,7 +693,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function showMoodleQueueStatus() {
         const result = await chrome.storage.local.get('paramExtMoodleQueue');
         const queue = result.paramExtMoodleQueue;
-        const stages = { view: 'открываем тест', starting: 'запускаем попытку', attempt: 'решаем вопросы', submitted: 'ожидаем результат' };
+        const stages = { view: 'открываем тест', starting: 'запускаем попытку', confirm: 'нажмите «Пройти тест» и подтвердите начало в Moodle', attempt: 'решаем вопросы', submitted: 'ожидаем результат' };
         const total = queue?.links?.length || 0;
         const finished = Boolean(queue && !queue.active && total && queue.index === total);
         refs.moodleQueueStatus.textContent = queue?.active

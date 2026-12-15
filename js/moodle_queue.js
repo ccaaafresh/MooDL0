@@ -68,29 +68,29 @@
         }
     }
 
-    function isView(url) {
-        try {
-            const parsed = new URL(url);
-            return /\/mod\/quiz\/view\.php$/.test(parsed.pathname) && /^\d+$/.test(parsed.searchParams.get('id') || '');
-        } catch (_) {
-            return false;
-        }
-    }
-
     async function handle(message, sender) {
         const queue = await load();
         if (!queue?.active || sender.tab?.id !== queue.tabId || origin(sender.url) !== queue.origin) {
             return { active: false };
         }
-        const path = new URL(sender.url).pathname;
+        const currentUrl = new URL(sender.url);
+        const path = currentUrl.pathname;
+        const matchesView = /\/mod\/quiz\/view\.php$/.test(path)
+            && currentUrl.origin + path + currentUrl.search === queue.links[queue.index];
+        let matchesLaunch = false;
+        const onLaunchPage = ['view', 'confirm'].includes(queue.stage);
+        if (onLaunchPage && matchesView && queue.launchToken && sender.frameId === 0) {
+            // MessageSender can still expose the URL from before a fragment-only navigation.
+            const tab = await chrome.tabs.get(queue.tabId).catch(() => null);
+            matchesLaunch = tab?.url === queue.links[queue.index] + '#moodl0-queue=' + queue.launchToken;
+        }
         if (message.type === 'MOODLE_QUEUE_CONTEXT') {
-            const currentUrl = new URL(sender.url);
             const expected = new URL(queue.links[queue.index]);
-            const matchesView = /\/mod\/quiz\/view\.php$/.test(path) && currentUrl.searchParams.get('id') === expected.searchParams.get('id');
             const matchesAttempt = /\/mod\/quiz\/(?:attempt|summary|review)\.php$/.test(path)
                 && (path.endsWith('/attempt.php') ? currentUrl.searchParams.get('cmid') === expected.searchParams.get('id') : Boolean(queue.attemptId))
                 && (!queue.attemptId || currentUrl.searchParams.get('attempt') === queue.attemptId);
-            if (queue.stage === 'view' ? !matchesView : !matchesAttempt && !(queue.stage === 'starting' && matchesView)) {
+            const awaitingAttempt = ['starting', 'confirm'].includes(queue.stage);
+            if (queue.stage === 'view' ? !matchesLaunch : !matchesAttempt && !(awaitingAttempt && matchesView)) {
                 return { active: false };
             }
         }
@@ -99,7 +99,13 @@
                 url: queue.links[queue.index], attemptId: queue.attemptId, stage: queue.stage,
                 attemptPause: queue.attemptPause || { attemptPauseAt: 'off' } };
         }
-        if (message.type === 'MOODLE_QUEUE_ATTEMPT' && ['starting', 'attempt'].includes(queue.stage)
+        if (message.type === 'MOODLE_QUEUE_START' || message.type === 'MOODLE_QUEUE_CONFIRM') {
+            if (!onLaunchPage || !matchesLaunch) return { ok: false };
+            const stage = message.type === 'MOODLE_QUEUE_CONFIRM' ? 'confirm' : 'starting';
+            await save({ ...queue, stage });
+            return { ok: true };
+        }
+        if (message.type === 'MOODLE_QUEUE_ATTEMPT' && ['starting', 'confirm', 'attempt'].includes(queue.stage)
             && /\/mod\/quiz\/attempt\.php$/.test(path)
             && new URL(sender.url).searchParams.get('cmid') === new URL(queue.links[queue.index]).searchParams.get('id')) {
             if (!/^\d+$/.test(String(message.attemptId || ''))
@@ -119,6 +125,7 @@
             return { ok: true };
         }
         if (message.type === 'MOODLE_QUEUE_ERROR') {
+            if (queue.stage === 'view' && !matchesLaunch) return { ok: false };
             const error = String(message.error || 'Нужен ручной ввод.');
             await save({ ...queue, active: false, error });
             await addHistory({ runId: queue.runId || null, url: queue.links[queue.index], index: queue.index,
@@ -157,32 +164,6 @@
         }
         return { ok: false };
     }
-
-    chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-        if (changeInfo.status !== 'complete' || !tab.url) {
-            return;
-        }
-        enqueue(async () => {
-            const queue = await load();
-            if (!queue?.active || queue.stage !== 'view' || queue.tabId !== tabId
-                || !queue.launchToken || !isView(tab.url)) {
-                return;
-            }
-            const url = new URL(tab.url);
-            if (url.origin !== queue.origin || url.hash !== '#moodl0-queue=' + queue.launchToken
-                || url.origin + url.pathname + url.search !== queue.links[queue.index]) {
-                return;
-            }
-            try {
-                await chrome.scripting.executeScript({ target: { tabId }, files: ['js/moodle_flow.js'] });
-            } catch (error) {
-                const current = await load();
-                if (current?.active && current.tabId === tabId && current.launchToken === queue.launchToken) {
-                    await save({ ...current, active: false, error: 'Не удалось запустить скрипт на странице теста: ' + (error.message || error) });
-                }
-            }
-        }, () => {});
-    });
 
     chrome.runtime.onConnect.addListener((port) => {
         if (port.name !== 'moodle-queue') {

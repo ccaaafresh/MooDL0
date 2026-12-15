@@ -7,15 +7,14 @@
         return;
     }
 
-    const stored = (await chrome.storage.local.get('paramExtMoodleQueue')).paramExtMoodleQueue;
-    const tabs = isView ? null : await window.ParamExtMoodleQueue.request({ type: 'MOODLE_QUEUE_CONTEXT' }).catch(() => null);
-    const currentUrl = new URL(location.href);
-    const queue = isView && stored?.active && stored.stage === 'view'
-        && stored.origin === currentUrl.origin
-        && currentUrl.hash === '#moodl0-queue=' + stored.launchToken
-        && stored.links?.[stored.index] === currentUrl.origin + currentUrl.pathname + currentUrl.search
-        ? { active: true, url: stored.links[stored.index], stage: stored.stage, tabId: stored.tabId }
-        : tabs;
+    if (isView) {
+        const checkView = () => openQueuedAttempt().catch((error) => console.error('Moodle queue could not open the quiz', error));
+        window.addEventListener('hashchange', checkView);
+        await checkView();
+        return;
+    }
+
+    const queue = await window.ParamExtMoodleQueue.request({ type: 'MOODLE_QUEUE_CONTEXT' }).catch(() => null);
     const active = Boolean(queue?.active);
     const attemptId = new URL(location.href).searchParams.get('attempt');
     if (isReview) {
@@ -48,39 +47,51 @@
         return { grade: grade || marks, name };
     }
 
-    if (isView) {
-        if (!active) {
-            return;
-        }
-        const expected = new URL(queue.url);
+    async function openQueuedAttempt() {
         const current = new URL(location.href);
-        if (current.pathname !== expected.pathname || current.searchParams.get('id') !== expected.searchParams.get('id')) {
+        if (!current.hash.startsWith('#moodl0-queue=')) return;
+        const request = (type, fields) => window.ParamExtMoodleQueue.request({ type, ...fields });
+        const context = await request('MOODLE_QUEUE_CONTEXT');
+        if (!context?.active || !['view', 'confirm'].includes(context.stage) || location.href !== current.href) return;
+
+        if (document.querySelector('.quizsecuremoderequired')) {
+            await request('MOODLE_QUEUE_ERROR', { error: 'Тест требует защищённого окна Moodle.' });
             return;
         }
-        if (document.querySelector('#mod_quiz_preflight_form, .quizsecuremoderequired')) {
-            await window.ParamExtMoodleQueue.request({ type: 'MOODLE_QUEUE_ERROR', error: 'Тест требует подтверждения или ввода перед запуском.' });
+        const preflight = document.querySelector('form#mod_quiz_preflight_form');
+        const button = preflight ? preflight.querySelector('[name="submitbutton"][type="submit"]')
+            : document.querySelector('.quizstartbuttondiv [type="submit"]');
+        const form = button?.form;
+        const action = form ? new URL(form.action) : null;
+        const valid = button && !button.matches(':disabled') && action?.origin === current.origin
+            && form.method === 'post' && /\/mod\/quiz\/startattempt\.php$/.test(action.pathname)
+            && Boolean(form.querySelector('input[type="hidden"][name="sesskey"]')?.value)
+            && form.querySelector('[name="cmid"]')?.value === current.searchParams.get('id');
+        if (preflight && (!valid || !isTimerConfirmation(preflight, button))) {
+            if (context.stage === 'view') await request('MOODLE_QUEUE_CONFIRM');
             return;
         }
-        const button = document.querySelector('.quizstartbuttondiv [type="submit"]');
-        const form = button?.closest('form');
-        if (!button || button.disabled || !form || form.method.toLowerCase() !== 'post'
-            || new URL(form.action).origin !== location.origin
-            || !/\/mod\/quiz\/startattempt\.php$/.test(new URL(form.action).pathname)
-            || !form.querySelector('[name="sesskey"]')
-            || form.querySelector('[name="cmid"]')?.value !== expected.searchParams.get('id')) {
-            await window.ParamExtMoodleQueue.request({ type: 'MOODLE_QUEUE_ERROR', error: 'Не найдена стандартная форма запуска попытки Moodle.' });
+        if (context.stage === 'confirm' && !preflight) return;
+        if (!valid) {
+            await request('MOODLE_QUEUE_ERROR', { error: 'Не найдена стандартная форма запуска попытки Moodle.' });
             return;
         }
-        const key = 'paramExtMoodleQueue';
-        const latest = (await chrome.storage.local.get(key))[key];
-        if (!latest?.active || latest.stage !== 'view' || latest.tabId !== queue.tabId
-            || latest.index !== stored.index || latest.links[latest.index] !== current.origin + current.pathname + current.search
-            || current.hash !== '#moodl0-queue=' + latest.launchToken) {
-            return;
+        const started = await request('MOODLE_QUEUE_START');
+        if (started?.ok && location.href === current.href) {
+            if (preflight) HTMLFormElement.prototype.requestSubmit.call(form, button);
+            else HTMLFormElement.prototype.submit.call(form);
         }
-        await chrome.storage.local.set({ [key]: { ...latest, stage: 'starting' } });
-        HTMLFormElement.prototype.submit.call(form);
-        return;
+    }
+
+    function isTimerConfirmation(form, button) {
+        const timerMessage = form.querySelector('[data-name="honestycheckmessage"], #fitem_id_honestycheckmessage, #id_honestycheckmessage, #honestycheckmessage');
+        return button.form === form && Boolean(timerMessage?.textContent.trim())
+            && (!form.target || form.target === '_self')
+            && !button.matches('[formaction], [formmethod], [formtarget], [formnovalidate]')
+            && Array.from(form.elements).every((field) => field.tagName === 'FIELDSET'
+                || field === button || (field.name === 'cancel' && ['submit', 'button'].includes(field.type))
+                || (field.tagName === 'INPUT' && field.type === 'hidden'))
+            && form.checkValidity();
     }
 
     if (!attemptId || !/^\d+$/.test(attemptId)) {
