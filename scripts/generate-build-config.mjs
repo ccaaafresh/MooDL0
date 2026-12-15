@@ -11,7 +11,7 @@ function env(name, fallback = '') {
 }
 
 const config = {
-  moodleApiBaseUrl: env('MOODLE_API_BASE_URL', 'https://syncshare.naloaty.me/api'),
+  moodleApiBaseUrl: env('MOODLE_API_BASE_URL', 'https://syncshare.ru/api'),
   botLink: env('BOT_LINK', ''),
   telegramChannelLink: env('TELEGRAM_CHANNEL_LINK', 'https://t.me/moodl0_news'),
   repositoryUrl: env('REPOSITORY_URL', env('GITHUB_SERVER_URL') && env('GITHUB_REPOSITORY')

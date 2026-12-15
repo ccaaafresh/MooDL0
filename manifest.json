@@ -32,7 +32,7 @@
        "run_at": "document_idle"
     } ],
    "content_security_policy": {
-      "extension_pages": "default-src 'self'; img-src data:; connect-src 'self' https://syncshare.naloaty.me/api/ https: http:;"
+      "extension_pages": "default-src 'self'; img-src data:; connect-src 'self' https: http:;"
    },
    "default_locale": "en",
    "description": "__MSG_extensionDescription__",
@@ -50,7 +50,7 @@
    "name": "MooDL0",
    "permissions": [ "storage", "contextMenus", "scripting", "notifications" ],
    "update_url": "https://clients2.google.com/service/update2/crx",
-   "version": "3.3.0",
+   "version": "3.3.2",
    "web_accessible_resources": [ {
       "matches": [ "\u003Call_urls>" ],
       "resources": [ "css/widgets/context_menu.css" ],

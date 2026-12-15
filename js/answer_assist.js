@@ -4,6 +4,48 @@
 // (sessionStorage) that the summary page uses for the pre-submit check.
 (function (global) {
     const t = (text, ...args) => (global.ParamExtI18n ? global.ParamExtI18n.t(text, ...args) : text.replace(/\{(\d+)\}/g, (_, i) => args[i]));
+    const deferredAutoInserts = [];
+
+    function attemptPauseUntil(settings, phase) {
+        if (settings.attemptPauseAt !== phase || !/\/mod\/quiz\/attempt\.php$/.test(location.pathname)) {
+            return 0;
+        }
+        const params = new URL(location.href).searchParams;
+        const id = params.get('attempt');
+        const page = params.get('page') ?? document.querySelector('#responseform [name="thispage"]')?.value ?? '0';
+        if (!id || (phase === 'start' && page !== '0')) {
+            return 0;
+        }
+        const min = settings.attemptPauseMin;
+        const max = settings.attemptPauseMax;
+        if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < min || max > 3600 || max === 0) {
+            return 0;
+        }
+        const key = 'moodl0AttemptPause:' + id + ':' + phase;
+        const range = min + ':' + max;
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(key));
+            if (saved?.range === range && Number.isFinite(saved.until)) {
+                return saved.until;
+            }
+        } catch (_) {
+            // Replace invalid or unavailable state with an in-page deadline.
+        }
+        if (localPause?.key === key && localPause.range === range) {
+            return localPause.until;
+        }
+        const seconds = min === max ? min : min + Math.floor(Math.random() * (max - min + 1));
+        const until = Date.now() + seconds * 1000;
+        localPause = { key, range, until };
+        try {
+            sessionStorage.setItem(key, JSON.stringify(localPause));
+        } catch (_) {
+            // The in-page deadline still applies.
+        }
+        return until;
+    }
+
+    let localPause;
 
     function attemptId() {
         try {
@@ -233,13 +275,15 @@
         const low = isLow(confidencePct, votes, thresholds);
         const info = { label: best.label, confidence: confidencePct, votes };
 
-        ensureInsertQueue().items.push(() => {
+        const insert = () => {
             if (low) {
                 return false;
             }
             apply(best.data);
+            record(container, Object.assign({ status: 'applied' }, info));
             return true;
-        });
+        };
+        ensureInsertQueue().items.push(insert);
 
         if (settings.mode === 'highlight') {
             highlight(container, best, apply);
@@ -263,10 +307,11 @@
             return;
         }
 
-        if (autoMode) {
-            apply(best.data);
-            record(container, Object.assign({ status: 'applied' }, info));
+        const pause = options.attemptPause || thresholds;
+        if (autoMode && !(settings.mode === 'autoSolve' && attemptPauseUntil(pause, 'start') > Date.now())) {
+            insert();
         } else {
+            if (autoMode) deferredAutoInserts.push(insert);
             record(container, Object.assign({ status: 'found' }, info));
         }
     }
@@ -277,6 +322,16 @@
         writeReport,
         markSeen,
         questionNumber,
+        attemptPauseUntil,
+        resumeAutoInsert() {
+            deferredAutoInserts.splice(0).forEach((insert) => {
+                try {
+                    insert();
+                } catch (error) {
+                    console.error(error);
+                }
+            });
+        },
         isLow,
         votesFor
     };

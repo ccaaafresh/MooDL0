@@ -1,6 +1,6 @@
 {
   "name": "moodl0-extension",
-  "version": "3.3.0",
+  "version": "3.3.2",
   "private": true,
   "scripts": {
     "test": "node -e \"console.log('no tests: Moodle-only build')\"",

@@ -84,6 +84,7 @@ function openPrivacyPolicyTabGuarded(url, callback) {
 }
 
 installPrivacyPolicyTabsGuard();
+importScripts('syncshare_auth.js');
 importScripts('background.js');
 importScripts('build_config.js', 'platform_settings.js', 'i18n.js');
 importScripts('moodle_queue.js');

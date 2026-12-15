@@ -24,12 +24,13 @@ export const EXTENSION_FILES = [
 ];
 
 // What the extension sends off the device (declared for AMO / Firefox consent):
+// - authenticationInfo: SyncShare sign-in and session tokens;
 // - websiteContent: question text and answers from the quiz page;
 // - websiteActivity: which Moodle site / course / quiz is being taken;
 // - personallyIdentifyingInfo: the Moodle user id sent with quiz metadata;
 // - technicalAndInteraction (optional): error logs and usage counters.
 export const DATA_COLLECTION = {
-  required: ['websiteContent', 'websiteActivity', 'personallyIdentifyingInfo'],
+  required: ['authenticationInfo', 'websiteContent', 'websiteActivity', 'personallyIdentifyingInfo'],
   optional: ['technicalAndInteraction']
 };
 
@@ -52,6 +53,7 @@ export function toFirefoxManifest(chromeManifest, options = {}) {
     scripts: [
       'js/firefox_background_shim.js',
       'js/background_worker.js',
+      'js/syncshare_auth.js',
       'js/background.js',
       'js/build_config.js',
       'js/platform_settings.js',

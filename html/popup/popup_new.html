@@ -41,6 +41,25 @@
                 <button type="button" class="tab" role="tab" data-tab="settings" id="tab-settings" aria-controls="settingsPanel">Настройки</button>
             </nav>
 
+            <section id="syncShareAccount" class="card hidden" aria-labelledby="syncShareTitle">
+                <div class="card-head">
+                    <h2 class="card-title" id="syncShareTitle">Аккаунт SyncShare</h2>
+                    <button type="button" id="syncShareLogout" class="btn btn-secondary btn-sm hidden">Выйти</button>
+                </div>
+                <p id="syncShareStatus" class="status-text" role="status" data-i18n-skip></p>
+                <form id="syncShareLogin" class="hidden">
+                    <label class="field">
+                        <span>Логин SyncShare</span>
+                        <input type="text" id="syncShareUsername" autocomplete="username" required>
+                    </label>
+                    <label class="field">
+                        <span>Пароль SyncShare</span>
+                        <input type="password" id="syncSharePassword" autocomplete="current-password" required>
+                    </label>
+                    <button type="submit" id="syncShareSubmit" class="btn btn-primary btn-block">Войти</button>
+                </form>
+            </section>
+
             <!-- Решение -->
             <section id="moodleSettings" class="card tab-panel" role="tabpanel" aria-labelledby="tab-solve" data-panel="solve">
                 <div class="segmented" role="radiogroup" aria-label="Режим Moodle">
@@ -98,6 +117,7 @@
                         <label class="mini-field"><span>от</span><input type="number" id="pageDelayMin" min="0" max="600" step="1" inputmode="numeric"></label>
                         <label class="mini-field"><span>до</span><input type="number" id="pageDelayMax" min="0" max="600" step="1" inputmode="numeric"></label>
                     </div>
+                    <button type="button" class="link-btn" data-goto="settings" data-focus="attemptPauseAt">Настроить паузу в попытке</button>
                 </div>
 
                 <div class="hotkey-hints">
@@ -137,6 +157,7 @@
 
                 <button type="button" id="moodleQueueStart" class="btn btn-success btn-block">▶ Запустить очередь</button>
                 <button type="button" id="moodleQueueStop" class="btn btn-danger btn-block hidden">■ Остановить очередь</button>
+                <button type="button" class="link-btn" data-goto="settings" data-focus="attemptPauseAt">Настроить паузу в попытке</button>
                 <p class="note">Ссылки — на тесты одного сайта. Очередь сама завершает и отправляет попытки и останавливается, если ответа нет или нужен ручной ввод.</p>
 
                 <details class="history" id="historyBox">
@@ -148,6 +169,22 @@
 
             <!-- Настройки -->
             <section id="settingsPanel" class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" data-panel="settings">
+                <div class="card">
+                    <h2 class="card-title">Случайная пауза в попытке</h2>
+                    <label class="field">
+                        <span>Когда ждать</span>
+                        <select id="attemptPauseAt">
+                            <option value="off">Выключена</option>
+                            <option value="start">В начале, перед автоответами</option>
+                            <option value="end">В конце, перед переходом к итогам</option>
+                        </select>
+                    </label>
+                    <div class="tuning-grid hidden" id="attemptPauseRange">
+                        <label class="mini-field"><span>от, с</span><input type="number" id="attemptPauseMin" min="0" max="3600" step="1" inputmode="numeric"></label>
+                        <label class="mini-field"><span>до, с</span><input type="number" id="attemptPauseMax" min="0" max="3600" step="1" inputmode="numeric"></label>
+                    </div>
+                    <p class="note">Очередь выбирает одну длительность для всех тестов при запуске. Таймер Moodle продолжает идти.</p>
+                </div>
                 <div class="card">
                     <h2 class="card-title">Горячие клавиши</h2>
                     <label class="field">

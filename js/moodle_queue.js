@@ -96,7 +96,8 @@
         }
         if (message.type === 'MOODLE_QUEUE_CONTEXT') {
             return { active: true, index: queue.index, total: queue.links.length,
-                url: queue.links[queue.index], attemptId: queue.attemptId, stage: queue.stage };
+                url: queue.links[queue.index], attemptId: queue.attemptId, stage: queue.stage,
+                attemptPause: queue.attemptPause || { attemptPauseAt: 'off' } };
         }
         if (message.type === 'MOODLE_QUEUE_ATTEMPT' && ['starting', 'attempt'].includes(queue.stage)
             && /\/mod\/quiz\/attempt\.php$/.test(path)

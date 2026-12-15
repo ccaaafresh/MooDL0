@@ -3,7 +3,7 @@
     const LEGACY_KEY = 'paramExtSettings';
 
     const DEFAULT_BACKEND_CONFIG = {
-        apiBaseUrl: 'https://syncshare.naloaty.me/api',
+        apiBaseUrl: 'https://syncshare.ru/api',
         apiToken: '',
         requestTimeoutMs: 4000
     };
@@ -41,6 +41,9 @@
             minVotes: 0,
             pageDelayMin: 0,
             pageDelayMax: 0,
+            attemptPauseAt: 'off',
+            attemptPauseMin: 0,
+            attemptPauseMax: 0,
             confirmBeforeSubmit: true,
             notifyQueue: true
         },
@@ -85,7 +88,10 @@
             const effective = current || legacy;
             if (effective) {
                 if (typeof effective.apiBaseUrl === 'string' && effective.apiBaseUrl.trim().length > 0) {
-                    next.backend.moodle.apiBaseUrl = effective.apiBaseUrl.trim().replace(/\/$/, '');
+                    const apiBaseUrl = effective.apiBaseUrl.trim().replace(/\/+$/, '');
+                    next.backend.moodle.apiBaseUrl = apiBaseUrl === 'https://syncshare.naloaty.me/api'
+                        ? DEFAULT_BACKEND_CONFIG.apiBaseUrl
+                        : apiBaseUrl;
                 }
                 if (typeof effective.apiToken === 'string') {
                     next.backend.moodle.apiToken = effective.apiToken.trim();
@@ -113,6 +119,11 @@
             next.moodle.minVotes = clampNumber(moodle.minVotes, 0, 100000, 0);
             next.moodle.pageDelayMin = clampNumber(moodle.pageDelayMin, 0, 600, 0);
             next.moodle.pageDelayMax = Math.max(next.moodle.pageDelayMin, clampNumber(moodle.pageDelayMax, 0, 600, 0));
+            if (['start', 'end'].includes(moodle.attemptPauseAt)) {
+                next.moodle.attemptPauseAt = moodle.attemptPauseAt;
+            }
+            next.moodle.attemptPauseMin = clampNumber(moodle.attemptPauseMin, 0, 3600, 0);
+            next.moodle.attemptPauseMax = Math.max(next.moodle.attemptPauseMin, clampNumber(moodle.attemptPauseMax, 0, 3600, 0));
             next.moodle.confirmBeforeSubmit = moodle.confirmBeforeSubmit !== false;
             next.moodle.notifyQueue = moodle.notifyQueue !== false;
         }
@@ -147,6 +158,9 @@
             autoSubmitAttempt: normalized.moodle.autoSubmitAttempt,
             nextBtnText: normalized.moodle.nextButtonText,
             autoSolving: normalized.moodle.autoSolving,
+            attemptPauseAt: normalized.moodle.attemptPauseAt,
+            attemptPauseMin: normalized.moodle.attemptPauseMin,
+            attemptPauseMax: normalized.moodle.attemptPauseMax,
             hideWidgetByDefault: normalized.moodle.hideWidgetByDefault,
             minConfidence: normalized.moodle.minConfidence,
             minVotes: normalized.moodle.minVotes,

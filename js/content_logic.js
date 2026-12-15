@@ -13,6 +13,7 @@
         autoFinishAttempt: false
     };
     let queueActive = false;
+    let queuePause = null;
 
     async function loadSettings() {
         if (window.ParamExtSettings) {
@@ -30,6 +31,7 @@
                 const registered = await window.ParamExtMoodleQueue.request({ type: 'MOODLE_QUEUE_ATTEMPT', attemptId });
                 if (registered?.ok) {
                     queueActive = true;
+                    queuePause = queue.attemptPause || { attemptPauseAt: 'off' };
                     settings.mode = 'autoSolve';
                     settings.autoSolving = true;
                     settings.autoFinishAttempt = true;
@@ -79,25 +81,28 @@
         setWandsVisible(hasHidden);
     }
 
-    function clickNextButton() {
-        const next = document.querySelector('#mod_quiz-next-nav') || Array.from(document.querySelectorAll('button, input[type="submit"]')).find((element) => {
+    function findNextButton() {
+        return document.querySelector('#mod_quiz-next-nav') || Array.from(document.querySelectorAll('button, input[type="submit"]')).find((element) => {
             if (!(element instanceof HTMLElement) || !element.closest('form#responseform')) {
                 return false;
             }
             const label = element instanceof HTMLInputElement ? element.value : element.textContent;
             return (label || '').trim() === settings.nextButtonText;
         });
+    }
+
+    function isLastPage(next) {
+        return next?.closest('form')?.querySelector('input[name="nextpage"]')?.value === '-1';
+    }
+
+    function clickNextButton(next) {
         if (!next || next.disabled) {
             return;
         }
 
-        const form = next.closest('form');
-        const isLastPage = form?.querySelector('input[name="nextpage"]')?.value === '-1';
-        if (isLastPage && !settings.autoFinishAttempt) {
-            return;
-        }
-        if (isLastPage) {
-            const attemptId = form?.querySelector('input[name="attempt"]')?.value;
+        if (isLastPage(next)) {
+            if (!settings.autoFinishAttempt) return;
+            const attemptId = next.closest('form')?.querySelector('input[name="attempt"]')?.value;
             if (attemptId) {
                 sessionStorage.setItem('paramExtMoodleFinishAttempt', JSON.stringify({ attemptId, at: Date.now() }));
             }
@@ -155,43 +160,64 @@
                 return;
             }
             advanceScheduled = true;
+            const run = advanceRun;
+            const assist = window.ParamExtAnswerAssist;
+            const isCurrent = () => run === advanceRun && settings.mode === 'autoSolve' && settings.autoSolving;
+            const remainingPause = (phase) => (assist?.attemptPauseUntil(queuePause || settings, phase) || 0) - Date.now();
+            const schedule = (callback, waitMs, label) => {
+                if (label) showCountdown(waitMs, label);
+                advanceTimer = setTimeout(callback, waitMs);
+            };
             let started = 0;
             const advance = async () => {
+                if (!isCurrent()) return;
                 hidePill();
-                if (!settings.autoSolving) {
-                    advanceScheduled = false;
-                    return;
-                }
                 if (!started) {
                     started = Date.now();
                 }
                 if (queueActive) {
                     const queue = await window.ParamExtMoodleQueue.request({ type: 'MOODLE_QUEUE_CONTEXT' }).catch(() => null);
-                    if (!queue?.active || queue.stage !== 'attempt') {
+                    if (!isCurrent() || !queue?.active || queue.stage !== 'attempt') {
                         return;
                     }
                     applyQueuedAnswers();
                 }
                 if (hasAnsweredDataOnPage()) {
-                    clickNextButton();
+                    const next = findNextButton();
+                    const endWait = next && !next.disabled && settings.autoFinishAttempt && isLastPage(next)
+                        ? remainingPause('end') : 0;
+                    if (endWait > 0) {
+                        schedule(advance, endWait, 'MooDL0: итоги через {0} с');
+                        return;
+                    }
+                    clickNextButton(next);
                 } else if (queueActive && Date.now() - started < 15000) {
-                    setTimeout(advance, 1000);
+                    schedule(advance, 1000);
                 } else if (queueActive) {
                     window.ParamExtMoodleQueue.request({ type: 'MOODLE_QUEUE_ERROR', error: 'Ответ для текущей страницы не найден. Очередь остановлена.' });
                 }
             };
-            const min = Math.max(0, Number(settings.pageDelayMin) || 0);
-            const max = Math.max(min, Number(settings.pageDelayMax) || 0);
-            const extraMs = Math.round((min + Math.random() * (max - min)) * 1000);
-            const waitMs = 3500 + extraMs;
-            if (extraMs > 0) {
-                showCountdown(waitMs);
-            }
-            setTimeout(advance, waitMs);
+            const begin = () => {
+                if (!isCurrent()) return;
+                hidePill();
+                const startWait = remainingPause('start');
+                if (startWait > 0) {
+                    schedule(begin, startWait, 'MooDL0: автоответы через {0} с');
+                    return;
+                }
+                assist?.resumeAutoInsert();
+                const min = Math.max(0, Number(settings.pageDelayMin) || 0);
+                const max = Math.max(min, Number(settings.pageDelayMax) || 0);
+                const extraMs = min === max ? min * 1000 : Math.round((min + Math.random() * (max - min)) * 1000);
+                schedule(advance, 3500 + extraMs, extraMs > 0 ? 'MooDL0: следующая страница через {0} с' : null);
+            };
+            begin();
         }
     }
 
     let advanceScheduled = false;
+    let advanceTimer = 0;
+    let advanceRun = 0;
     let pill = null;
     let pillTimer = 0;
 
@@ -208,7 +234,14 @@
         }
     }
 
-    function showCountdown(totalMs) {
+    function cancelAdvance() {
+        advanceRun += 1;
+        advanceScheduled = false;
+        clearTimeout(advanceTimer);
+        hidePill();
+    }
+
+    function showCountdown(totalMs, message) {
         hidePill();
         const until = Date.now() + totalMs;
         pill = document.createElement('div');
@@ -217,7 +250,7 @@
         const render = () => {
             const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
             if (pill) {
-                pill.textContent = tr('MooDL0: следующая страница через {0} с', left);
+                pill.textContent = tr(message, left);
             }
         };
         render();
@@ -240,6 +273,7 @@
         }
 
         if (message.type === 'SETTINGS_UPDATED') {
+            const old = settings;
             if (message.settings && message.settings.moodle) {
                 settings = Object.assign({}, settings, message.settings.moodle, {
                     autoSolving: Boolean(message.settings.moodle.autoSolving),
@@ -259,6 +293,16 @@
                     autoFinishAttempt: Boolean(message.settings.autoFinishAttempt)
                 };
             }
+            if (queueActive) {
+                settings.mode = 'autoSolve';
+                settings.autoSolving = old.autoSolving;
+                settings.autoFinishAttempt = true;
+            }
+            const pauseChanged = !queueActive && ['attemptPauseAt', 'attemptPauseMin', 'attemptPauseMax']
+                .some((key) => old[key] !== settings[key]);
+            if (pauseChanged || settings.mode !== 'autoSolve' || !settings.autoSolving) {
+                cancelAdvance();
+            }
             applySettings();
         }
 
@@ -271,6 +315,14 @@
 
         if (message.type === 'STOP_AUTO_SOLVE') {
             settings.autoSolving = false;
+            cancelAdvance();
+        }
+    });
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (queueActive && area === 'local' && changes.paramExtMoodleQueue && !changes.paramExtMoodleQueue.newValue?.active) {
+            settings.autoSolving = false;
+            cancelAdvance();
         }
     });
 

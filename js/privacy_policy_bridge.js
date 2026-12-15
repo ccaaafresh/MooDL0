@@ -19,7 +19,7 @@
         return {
             activePlatform: 'moodle',
             backend: {
-                moodle: { apiBaseUrl: 'https://syncshare.naloaty.me/api', apiToken: '', requestTimeoutMs: 4000 }
+                moodle: { apiBaseUrl: 'https://syncshare.ru/api', apiToken: '', requestTimeoutMs: 4000 }
             },
             onboarding: {
                 privacyAccepted: false,

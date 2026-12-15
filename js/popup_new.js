@@ -73,6 +73,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         minVotes: $('minVotes'),
         pageDelayMin: $('pageDelayMin'),
         pageDelayMax: $('pageDelayMax'),
+        attemptPauseAt: $('attemptPauseAt'),
+        attemptPauseMin: $('attemptPauseMin'),
+        attemptPauseMax: $('attemptPauseMax'),
+        attemptPauseRange: $('attemptPauseRange'),
         thresholdBlock: $('thresholdBlock'),
         delayBlock: $('delayBlock'),
         moodleQueueResume: $('moodleQueueResume'),
@@ -102,6 +106,68 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     let saveTimer = 0;
     let startupEventsReported = false;
+
+    const account = $('syncShareAccount');
+    const accountForm = $('syncShareLogin');
+    const accountStatus = $('syncShareStatus');
+    const accountLogout = $('syncShareLogout');
+    const accountSubmit = $('syncShareSubmit');
+    const accountPassword = $('syncSharePassword');
+    let accountConnected = false;
+    let accountBusy = false;
+    let accountMessage = '';
+    const accountMessages = {
+        connected: 'Вход выполнен.',
+        disconnected: 'Войдите в SyncShare, чтобы получать подсказки.',
+        invalid: 'Проверьте логин и пароль SyncShare.',
+        limited: 'Слишком много попыток. Попробуйте позже.',
+        network: 'Chrome не смог отправить запрос входа в SyncShare.',
+        timeout: 'SyncShare не ответил на запрос входа вовремя.',
+        'invalid-response': 'SyncShare вернул неожиданный ответ на запрос входа.',
+        'session-error': 'Не удалось сохранить сессию SyncShare.',
+        'http-error': 'SyncShare вернул ошибку HTTP {0}.',
+        'background-error': 'Фоновый процесс MooDL0 не ответил. Перезагрузите расширение в Chrome.',
+        unavailable: 'Не удалось подключиться к SyncShare. Попробуйте ещё раз.'
+    };
+    let accountMessageCode;
+
+    function renderAccount() {
+        accountStatus.textContent = t(accountMessage, accountMessageCode);
+        accountForm.classList.toggle('hidden', accountConnected);
+        accountLogout.classList.toggle('hidden', !accountConnected);
+        accountSubmit.disabled = accountLogout.disabled = accountBusy;
+    }
+
+    async function updateAccount(action, fields = {}) {
+        if (accountBusy) return;
+        accountBusy = true;
+        account.classList.remove('hidden');
+        accountMessage = 'Подключение к SyncShare…';
+        accountMessageCode = undefined;
+        renderAccount();
+        try {
+            const result = await chrome.runtime.sendMessage({ type: 'MOODL0_SYNCSHARE_AUTH', action, ...fields });
+            const status = result?.status;
+            if (status === 'connected' || status === 'disconnected') {
+                accountConnected = status === 'connected';
+            }
+            accountMessage = accountMessages[status] || accountMessages['background-error'];
+            accountMessageCode = result?.code;
+        } catch (_) {
+            accountMessage = accountMessages['background-error'];
+        } finally {
+            accountBusy = false;
+            renderAccount();
+        }
+    }
+
+    accountForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const password = accountPassword.value;
+        accountPassword.value = '';
+        updateAccount('login', { username: $('syncShareUsername').value, password });
+    });
+    accountLogout.addEventListener('click', () => updateAccount('logout'));
 
     refs.versionPill.textContent = 'v' + (manifest.version || 'unknown');
     refs.buildStatus.textContent = String(buildConfig.buildChannel || 'local') + ' / ' + String(buildConfig.buildId || 'local-dev').slice(0, 8);
@@ -212,7 +278,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.querySelectorAll('[data-goto]').forEach((link) => {
         link.addEventListener('click', () => {
             selectTab(link.dataset.goto, true);
-            const target = link.dataset.goto === 'settings' ? refs.wandKey : null;
+            const target = link.dataset.focus ? $(link.dataset.focus) : refs.wandKey;
             target?.focus();
         });
     });
@@ -268,6 +334,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     function route() {
         const accepted = Boolean(settings.onboarding?.privacyAccepted);
         showScreen(accepted ? 'app' : 'privacy');
+        if (accepted && account.classList.contains('hidden')) {
+            updateAccount('status');
+        }
     }
 
     function updateModeVisibility() {
@@ -321,6 +390,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         setNumberInput(refs.minVotes, settings.moodle.minVotes);
         setNumberInput(refs.pageDelayMin, settings.moodle.pageDelayMin);
         setNumberInput(refs.pageDelayMax, settings.moodle.pageDelayMax);
+        refs.attemptPauseAt.value = settings.moodle.attemptPauseAt;
+        refs.attemptPauseRange.classList.toggle('hidden', refs.attemptPauseAt.value === 'off');
+        setNumberInput(refs.attemptPauseMin, settings.moodle.attemptPauseMin);
+        setNumberInput(refs.attemptPauseMax, settings.moodle.attemptPauseMax);
         refs.notifyQueue.checked = settings.moodle.notifyQueue !== false;
         refs.uiLanguage.value = settings.ui?.language || 'auto';
         updateModeVisibility();
@@ -361,6 +434,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         next.moodle.minVotes = Number(refs.minVotes.value) || 0;
         next.moodle.pageDelayMin = Number(refs.pageDelayMin.value) || 0;
         next.moodle.pageDelayMax = Number(refs.pageDelayMax.value) || 0;
+        next.moodle.attemptPauseAt = refs.attemptPauseAt.value;
+        next.moodle.attemptPauseMin = Number(refs.attemptPauseMin.value) || 0;
+        next.moodle.attemptPauseMax = Number(refs.attemptPauseMax.value) || 0;
         next.moodle.notifyQueue = refs.notifyQueue.checked;
         next.ui.language = refs.uiLanguage.value || 'auto';
 
@@ -625,6 +701,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             : (queue?.error ? t('Тест {0} из {1}: {2}', queue.index + 1, total, t(queue.error))
                 : (!queue ? t('Очередь не запущена') : (finished ? t('Готово: пройдено {0} из {1}', total, total) : t('Очередь остановлена'))));
         const canResume = Boolean(queue && !queue.active && total && queue.index < total);
+        const pause = queue?.attemptPause;
+        if ((queue?.active || canResume) && pause?.attemptPauseMin > 0) {
+            refs.moodleQueueStatus.textContent += ' · ' + t(
+                pause.attemptPauseAt === 'start' ? 'Пауза в начале: {0} с' : 'Пауза в конце: {0} с',
+                pause.attemptPauseMin
+            );
+        }
         refs.moodleQueueResume.classList.toggle('hidden', !canResume);
         if (canResume) {
             refs.moodleQueueResume.textContent = t('↻ Продолжить с теста {0}', queue.index + 1);
@@ -891,11 +974,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     refs.moodleQueueResume.addEventListener('click', () => {
         if (resumableQueue) {
-            launchQueue(resumableQueue.links.slice(), resumableQueue.index, resumableQueue.runId);
+            launchQueue(resumableQueue.links.slice(), resumableQueue.index, resumableQueue.runId, resumableQueue.attemptPause);
         }
     });
 
-    async function launchQueue(links, startIndex, runId) {
+    async function launchQueue(links, startIndex, runId, savedPause) {
         if (saveTimer) {
             clearTimeout(saveTimer);
             saveTimer = 0;
@@ -915,11 +998,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             const launchToken = crypto.randomUUID();
+            const { attemptPauseAt, attemptPauseMin, attemptPauseMax } = settings.moodle;
+            let attemptPause = savedPause;
+            if (!attemptPause) {
+                const seconds = attemptPauseAt === 'off' ? 0
+                    : attemptPauseMin + Math.floor(Math.random() * (attemptPauseMax - attemptPauseMin + 1));
+                attemptPause = { attemptPauseAt, attemptPauseMin: seconds, attemptPauseMax: seconds };
+            }
             const queue = { active: true, tabId: tabs[0].id, links, index, attemptId: null,
                 stage: 'view', origin: new URL(links[0]).origin, launchToken, error: '',
-                runId: runId || crypto.randomUUID() };
+                runId: runId || crypto.randomUUID(), attemptPause };
             await chrome.storage.local.set({ [key]: queue });
-            refs.moodleQueueStatus.textContent = t('Запущено: {0} из {1}', index + 1, links.length);
+            await showMoodleQueueStatus();
             const destination = new URL(links[index]);
             destination.hash = 'moodl0-queue=' + launchToken;
             await chrome.tabs.update(queue.tabId, { url: destination.href, active: true });
@@ -1135,6 +1225,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         refs.btnSave.textContent = t('Изменения сохраняются автоматически');
         updateModeVisibility();
         renderHeaderStatus();
+        renderAccount();
         renderCollectedLinks();
         renderHistory();
         showMoodleQueueStatus();
@@ -1163,6 +1254,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     renderHistory();
     chrome.storage.onChanged?.addListener((changes, area) => {
+        if (area === 'local' && changes.moodl0SyncShareSession && settings.onboarding?.privacyAccepted) {
+            updateAccount('status');
+        }
         if (area === 'local' && changes.paramExtMoodleQueue) {
             showMoodleQueueStatus();
         }
@@ -1181,12 +1275,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         refs.minVotes,
         refs.pageDelayMin,
         refs.pageDelayMax,
+        refs.attemptPauseMin,
+        refs.attemptPauseMax,
         refs.notifyQueue
     ].forEach((control) => {
         control.addEventListener(control.tagName === 'INPUT' && control.type !== 'checkbox' ? 'input' : 'change', () => {
             updateModeVisibility();
             scheduleAppSave(control.id || 'change');
         });
+    });
+    refs.attemptPauseAt.addEventListener('change', () => {
+        refs.attemptPauseRange.classList.toggle('hidden', refs.attemptPauseAt.value === 'off');
+        scheduleAppSave('attempt-pause');
     });
     Array.from(document.getElementsByName('moodleMode')).forEach((radio) => radio.addEventListener('change', () => {
         updateModeVisibility();
