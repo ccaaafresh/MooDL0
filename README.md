@@ -6,7 +6,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Chrome%20Web%20Store-Available-brightgreen?style=flat-square" alt="Chrome Web Store">
   <img src="https://img.shields.io/badge/Manifest%20V3-Compatible-blue?style=flat-square" alt="Manifest Version">
-  <img src="https://img.shields.io/badge/Version-3.3.4-orange?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/Version-3.3.5-orange?style=flat-square" alt="Version">
   <img src="https://img.shields.io/badge/License-MIT%20with%20Attribution-green?style=flat-square" alt="License">
 </p>
 
@@ -147,7 +147,7 @@ Workflow `.github/workflows/extension.yml` собирает `moodl0-extension.zi
 |----------|--------|------------|
 | `MOODLE_API_BASE_URL` | `https://syncshare.ru/api` | URL Moodle backend |
 | `BOT_LINK` | `https://t.me/paramext_bot` | Ссылка на Telegram-бота (опционально) |
-| `UPDATE_CHECK_URL` | `https://syncshare.ru/api/v2/update` | Endpoint проверки обновлений |
+| `REPOSITORY_URL` | https://github.com/ccaaafresh/MooDL0 | Репозиторий для проверки обновлений через GitHub Releases |
 | `RELEASE_PUBLIC_KEY` | публичный PEM/ключ | Публичный ключ проверки release manifest |
 
 ### Repository Secrets

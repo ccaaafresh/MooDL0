@@ -575,58 +575,49 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    async function checkUpdate() {
-        const baseUrl = settings.backend.moodle.apiBaseUrl || defaultMoodleUrl();
-        const url = (buildConfig.updateCheckUrl || (baseUrl + '/v2/update'))
-            + '?version=' + encodeURIComponent(manifest.version || '')
-            + '&build_id=' + encodeURIComponent(buildConfig.buildId || '');
-        refs.updateStatus.textContent = t('Проверка...');
-        refs.updateStatus.classList.remove('online', 'offline');
+    async function checkUpdate(force = false) {
+        const status = refs.updateStatus;
+        refs.updateCheckBtn.disabled = true;
+        status.textContent = t('Проверка...');
+        status.classList.remove('online', 'offline');
         try {
-            const response = await fetch(url, { cache: 'no-store' });
-            const data = await response.json();
-            const isNewer = (latest, current) => {
-                const a = String(latest || '').split('.').map((n) => parseInt(n, 10) || 0);
-                const b = String(current || '').split('.').map((n) => parseInt(n, 10) || 0);
-                for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
-                    if ((a[i] || 0) !== (b[i] || 0)) {
-                        return (a[i] || 0) > (b[i] || 0);
-                    }
-                }
-                return false;
-            };
-            // The server may answer for upstream SyncShare (e.g. 1.x); never offer a downgrade.
-            if (data.updateRequired && (!data.latestVersion || isNewer(data.latestVersion, manifest.version))) {
-                refs.updateStatus.textContent = t('Доступна ') + (data.latestVersion || t('новая'));
-                refs.updateStatus.classList.add('offline');
+            const repo = (buildConfig.repositoryUrl || 'https://github.com/ccaaafresh/MooDL0')
+                .replace(/\/+$/, '').replace(/\.git$/, '');
+            const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)$/.exec(repo);
+            if (!match) throw new Error('Invalid GitHub repository');
+            const url = 'https://api.github.com/repos/' + match[1] + '/releases/latest';
+            const key = 'moodl0LatestRelease';
+            const cached = !force && (await chrome.storage.local.get(key))[key];
+            let tag;
+            if (cached && cached.url === url && Date.now() - cached.time < 3600000) {
+                tag = cached.tag;
             } else {
-                refs.updateStatus.textContent = t('Актуально');
-                refs.updateStatus.classList.add('online');
+                const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+                if (!response.ok) throw new Error('GitHub HTTP ' + response.status);
+                tag = (await response.json()).tag_name;
+                if (!/^v?\d+(\.\d+){0,3}$/i.test(tag)) throw new Error('Invalid release tag');
+                await chrome.storage.local.set({ [key]: { url, tag, time: Date.now() } });
+            }
+            const latest = tag.replace(/^v/i, '');
+            const current = manifest.version.split('.').map(Number);
+            const parts = latest.split('.').map(Number);
+            const diff = [0, 1, 2, 3].find(i => (parts[i] || 0) !== (current[i] || 0));
+            if (diff !== undefined && (parts[diff] || 0) > (current[diff] || 0)) {
+                const link = document.createElement('a');
+                link.href = repo + '/releases/tag/' + encodeURIComponent(tag);
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.textContent = t('Доступна ') + latest + ' ↗';
+                status.replaceChildren(link);
+            } else {
+                status.textContent = t('Актуально');
+                status.classList.add('online');
             }
         } catch (_) {
-            refs.updateStatus.textContent = t('Ошибка');
-            refs.updateStatus.classList.add('offline');
-        }
-    }
-
-    async function refreshProjectVersion() {
-        const baseUrl = settings.backend.moodle.apiBaseUrl || defaultMoodleUrl();
-        if (!baseUrl) {
-            return;
-        }
-
-        try {
-            const response = await fetch(baseUrl + '/v2/version', { cache: 'no-store' });
-            if (!response.ok) {
-                return;
-            }
-            const data = await response.json();
-            const projectVersion = data.projectVersion || data.latestVersion || '';
-            if (projectVersion) {
-                refs.versionPill.textContent = 'v' + projectVersion;
-            }
-        } catch (_) {
-            refs.versionPill.textContent = 'v' + (manifest.version || 'unknown');
+            status.textContent = t('Ошибка');
+            status.classList.add('offline');
+        } finally {
+            refs.updateCheckBtn.disabled = false;
         }
     }
 
@@ -678,7 +669,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         setBackendStatus(t('Не проверено'), null);
         scheduleAppSave('backend-reset');
     });
-    refs.updateCheckBtn.addEventListener('click', checkUpdate);
+    refs.updateCheckBtn.addEventListener('click', () => checkUpdate(true));
     refs.btnStart.addEventListener('click', async () => {
         settings.moodle.autoSolving = true;
         await save('moodle-start');
@@ -1297,7 +1288,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     applyStateToUi();
     reportStartupEvents();
-    refreshProjectVersion();
     pingBackend();
     checkUpdate();
 });

@@ -55,7 +55,6 @@ jobs:
           MOODLE_API_BASE_URL: ${{ vars.MOODLE_API_BASE_URL }}
           BOT_LINK: ${{ vars.BOT_LINK }}
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
-          UPDATE_CHECK_URL: ${{ vars.UPDATE_CHECK_URL }}
           BUILD_CHANNEL: ${{ github.event_name == 'pull_request' && 'dev' || 'stable' }}
           BUILD_ID: ${{ github.sha }}
           RELEASE_PUBLIC_KEY: ${{ vars.RELEASE_PUBLIC_KEY }}

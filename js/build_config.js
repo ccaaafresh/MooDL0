@@ -5,7 +5,6 @@
             "botLink": "",
             "telegramChannelLink": "https://t.me/moodl0_news",
             "repositoryUrl": "https://github.com/ccaaafresh/MooDL0",
-            "updateCheckUrl": "",
             "buildChannel": "local",
             "buildId": "local-dev",
             "releasePublicKey": ""
